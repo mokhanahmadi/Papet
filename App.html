@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+
+<html dir="rtl" lang="fa">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>انتخاب رشته — نسخهٔ آفلاین (Pro21 — PDF انتخاب‌شده‌ها بهبود یافته)</title>
+<style>
+    :root { --bg:#f7f7f7; --card:#fff; --muted:#6b7280; --border:#e5e7eb; --text:#111; --accent:#111; --tb:56px; }
+    * { box-sizing: border-box; }
+    html, body { height: 100vh; }
+    body { margin:0; background:var(--bg); color:var(--text); font:14px/1.6 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow: hidden; }
+    button, input, select { font:inherit; }
+    .btn { padding:8px 12px; border-radius:10px; border:1px solid var(--border); background:#f3f4f6; cursor:pointer; }
+    .btn.primary { background:var(--accent); color:#fff; border-color:#111; }
+    .btn.danger { background:#fee2e2; color:#b91c1c; border-color:#fecaca; }
+    .input { border:1px solid var(--border); border-radius:10px; padding:8px 10px; background:#fff; width:100%; }
+
+    .toolbar { position: fixed; inset-inline: 0; top: 0; height: var(--tb); z-index: 20;
+               background: var(--card); border-bottom:1px solid var(--border);
+               padding:8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+
+    .layout { margin-top: var(--tb); height: calc(100vh - var(--tb));
+              display:grid; grid-template-columns: 300px 1fr 500px; gap:12px; padding:12px; }
+
+    .panel { background:var(--card); border:1px solid var(--border); border-radius:16px;
+             box-shadow:0 1px 4px rgba(0,0,0,0.06); padding:12px; min-height:0;
+             display:flex; flex-direction:column; overflow: hidden; }
+
+    .muted { color:var(--muted); }
+    .row { display:flex; gap:8px; align-items:center; }
+
+    /* Cards center */
+    .cards { display:grid; grid-template-columns: 1fr; gap:8px; padding:4px; overflow:auto; flex:1; }
+    .card { border:1px solid var(--border); border-radius:12px; padding:8px 10px; background:#fff; }
+    .card.in-sel { opacity:0.55; }
+    .card.in-sel .add-btn { background:#9ca3af; border-color:#9ca3af; cursor:not-allowed; }
+    .card .line1 { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .title { font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
+    .add-btn { padding:4px 8px; border-radius:8px; border:1px solid var(--border); background:#111; color:#fff; cursor:pointer; font-size:12px; }
+    .line2 { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+    .chip { border:1px solid var(--border); border-radius:999px; padding:2px 8px; font-size:11px; color:#374151; max-width:18rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .chip b { color:#111; margin-inline-start:4px; }
+
+    /* Selections list (left) */
+    .list { display:flex; flex-direction:column; gap:8px; overflow:auto; padding:8px; flex:1; }
+    .sel { border:1px solid var(--border); border-radius:12px; padding:8px; background:#fff; cursor:grab; }
+    .sel.dragging { opacity:0.7; cursor:grabbing; box-shadow:0 6px 16px rgba(0,0,0,0.12); }
+    .sel.selected { outline:2px solid #111; background:#f3f4f6; }
+    .sel .top { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:24px; }
+    .sel .idx { flex:0 0 auto; min-width:28px; height:24px; border-radius:999px; display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--border); background:#f3f4f6; font-size:12px; }
+    .sel .name { font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-inline-start:6px; }
+    .sel .act { display:flex; gap:6px; }
+    .sel .act .btn { padding:4px 8px; border-radius:8px; }
+    .sel .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+    .sel .chip { font-size:11px; padding:0 8px; }
+    .sel.compact { padding:6px 8px; }
+    .sel.compact .chips { gap:4px; }
+    .sel.compact .act .btn { padding:3px 6px; }
+
+    /* Facets (right) */
+    details.facet { border:1px solid var(--border); border-radius:10px; background:#fff; }
+    details.facet summary { list-style:none; cursor:pointer; padding:8px 10px; font-weight:600; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+    details.facet[open] summary { background:#f9fafb; }
+    .facet-body { padding:8px 10px; }
+    .options { max-height:none; overflow:visible; display:flex; flex-direction:column; gap:6px; }
+    .option { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border-radius:8px; cursor:pointer; }
+    .option.selected { background:#111; color:#fff; }
+    .badge { border:1px solid var(--border); border-radius:999px; padding:2px 6px; font-size:12px; }
+
+    #facet-panel { overflow: auto; }
+
+    @media (max-width: 1200px) { .layout { grid-template-columns: 1fr; } }
+  </style>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function(){
+  "use strict";
+  const LS = { students:"ms:students", active:"ms:activeStudent", filters:id=>"ms:filters:"+id, selections:id=>"ms:selections:"+id, pref:"ms:prefs" };
+  const app = document.getElementById("app");
+
+  const Pref = load(LS.pref, { selDense:true }); // selDense=true => compact
+
+  const S = {
+    view:"students",
+    students: load(LS.students, []),
+    activeId: load(LS.active, null),
+    data:[], columns:[],
+    filters:{}, facetSearch:{}, facetOptions:{},
+    page:0, size:25, total:0, results:[],
+    selections:[], q:"", loading:false,
+    openFacet:null,
+  };
+  if(S.activeId){ S.filters = mapObj(load(LS.filters(S.activeId), {}), v=> new Set(v)); S.selections = load(LS.selections(S.activeId), []); }
+
+  const coll = new Intl.Collator("fa", {numeric:true, sensitivity:"base"});
+  const esc = s => (s??"").toString().replace(/[&<>"]/g, m=>({"&":"&amp;","<":"&gt;"}[m]));
+  const escAttr = s => esc(s).replace(/"/g,'&quot;');
+  function save(k,v){ localStorage.setItem(k, JSON.stringify(v)); }
+  function load(k,f){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):f; }catch(e){ return f; } }
+  function mapObj(o,fn){ const n={}; for(const k in o) n[k]=fn(o[k],k); return n; }
+  function d(id){ return document.getElementById(id); }
+  function dl(filename, text){ const b=new Blob([text],{type:"text/plain;charset=utf-8"}); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download=filename; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(u); a.remove();},0); }
+  function toCSV(rows){ if(!rows.length) return ""; const h=Object.keys(rows[0]); const escv=v=>{v=(v??"").toString().replace(/\"/g,'\"\"'); return /[\",\n\r]/.test(v)?`\"${v}\"`:v}; return [h.join(",")].concat(rows.map(r=>h.map(escv).join(","))).join("\n"); }
+  function uid(){ return "id-"+Math.random().toString(36).slice(2); }
+
+  render();
+  function setView(v){ S.view=v; render(); }
+  function render(){ if(S.view==="students") renderStudents(); else renderExplore(); }
+
+  function renderStudents(){
+    app.innerHTML = `
+      <div class="toolbar">
+        <div style="font-weight:600;">دانش‌آموزها</div>
+      </div>
+      <div class="layout">
+        <div class="panel" style="grid-column: 1 / -1; align-items:center; justify-content:center;">
+          <div style="max-width:1100px; width:100%;">
+            <div class="panel" style="margin-bottom:12px;">
+              <div class="row" style="gap:12px; align-items:flex-end; flex-wrap:wrap;">
+                <div style="flex:1 1 220px;">
+                  <label class="muted" style="display:block; font-size:12px; margin-bottom:6px;">نام</label>
+                  <input id="st-name" class="input" placeholder="مثلاً احسان اکبری"/>
+                </div>
+                <div style="flex:2 1 360px;">
+                  <label class="muted" style="display:block; font-size:12px; margin-bottom:6px;">یادداشت (اختیاری)</label>
+                  <input id="st-notes" class="input" placeholder="ترجیحات: شهر/نوع دوره..."/>
+                </div>
+                <div><button id="st-add" class="btn primary">افزودن</button></div>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+                <div style="font-weight:600;">فهرست دانش‌آموزها</div>
+                <div class="muted" style="font-size:12px;">${S.students.length} مورد</div>
+              </div>
+              <div class="list" id="students-list">
+                ${S.students.length? "" : `<div class="muted" style="font-size:12px;">هنوز دانش‌آموزی ثبت نشده.</div>`}
+                ${S.students.map(s=>`
+                  <div class="sel">
+                    <div class="top">
+                      <div class="idx">#</div>
+                      <div class="name">${esc(s.name)}</div>
+                      <div class="act"><button class="btn primary btn-enter" data-id="${s.id}">ورود</button><button class="btn danger btn-del" data-id="${s.id}">حذف</button></div>
+                    </div>
+                    ${s.notes? `<div class="chips"><span class="chip">${esc(s.notes)}</span></div>` : ""}
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    d("st-add").onclick = ()=>{
+      const name = d("st-name").value.trim();
+      const notes = d("st-notes").value.trim();
+      if(!name) return alert("نام لازم است.");
+      const st = { id: uid(), name, notes };
+      S.students.push(st); save(LS.students, S.students);
+      S.activeId = st.id; save(LS.active, S.activeId);
+      S.filters = {}; S.selections = []; save(LS.filters(S.activeId), {}); save(LS.selections(S.activeId), []);
+      setView("explore");
+    };
+    document.querySelectorAll(".btn-enter").forEach(b=> b.onclick=()=>{ S.activeId=b.dataset.id; save(LS.active,S.activeId); S.filters = mapObj(load(LS.filters(S.activeId),{}), a=> new Set(a)); S.selections = load(LS.selections(S.activeId),[]); setView("explore"); });
+    document.querySelectorAll(".btn-del").forEach(b=> b.onclick=()=>{ if(!confirm("حذف شود؟")) return; const id=b.dataset.id; localStorage.removeItem(LS.filters(id)); localStorage.removeItem(LS.selections(id)); S.students=S.students.filter(x=>x.id!==id); save(LS.students,S.students); if(S.activeId===id){S.activeId=S.students[0]?.id||null; save(LS.active,S.activeId);} render(); });
+  }
+
+  function renderExplore(){
+    app.innerHTML = `
+      <div class="toolbar">
+        <button class="btn" id="btn-students">دانش‌آموزها</button>
+        <label class="btn" style="cursor:pointer;"><input id="excel" type="file" accept=".xlsx,.xls" style="display:none"/> بارگذاری Excel</label>
+        <div style="margin-inline-start:auto;"></div>
+        <input id="q" class="input" placeholder="جست‌وجوی سراسری" value="${escAttr(S.q)}" style="max-width:220px;">
+        <button class="btn danger" id="btn-clear-all">حذف همه فیلترها</button>
+<button class="btn" id="export-sel-pdf-nocode">پی دی اف بدون کد رشته</button>
+      </div>
+      <div class="layout">
+        <!-- Right: Filters -->
+        <div class="panel" id="facet-panel">${facetPanel()}</div>
+
+        <!-- Center: results -->
+        <div class="panel">
+          <div class="row" style="justify-content:space-between; border-bottom:1px solid var(--border); padding-bottom:6px; margin-bottom:6px; flex:0 0 auto;">
+            <div class="muted">${S.loading? "درحال بارگذاری…" : `نتایج: ${S.total.toLocaleString()}`}</div>
+            <div class="row">
+              <span>صفحه:</span>
+              <button class="btn" id="prev">قبلی</button>
+              <span class="badge" id="pnum">${S.page+1}</span>
+              <button class="btn" id="next">بعدی</button>
+              <select id="psize" class="input" style="width:auto;">
+                ${[10,25,50,100].map(n=>`<option ${S.size===n?"selected":""} value="${n}">${n}/صفحه</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <div class="cards" id="cards">${cardsHTML()}</div>
+        </div>
+
+        <!-- Left: selections -->
+        <div class="panel">
+          <div class="row" style="justify-content:space-between; border-bottom:1px solid var(--border); padding-bottom:8px; margin-bottom:8px; flex:0 0 auto;">
+            <div style="font-weight:600;">انتخاب‌شده‌ها (${S.selections.length})</div>
+            <div class="row" style="gap:6px;">
+              <label class="row" style="gap:6px; font-size:12px;"><input type="checkbox" id="selDense" ${Pref.selDense? "checked": ""}/> نمای فشرده</label>
+              <button class="btn" id="export-sel-pdf">PDF</button>
+              <button class="btn" id="export-sel-xlsx">Excel</button><button class="btn" id="export-sel">CSV</button>
+              <button class="btn danger" id="clear-sel">حذف همه</button>
+            </div>
+          </div>
+          <div class="list" id="sel-list">
+            ${renderSelections()}
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Toolbar
+    d("btn-students").onclick = ()=> setView("students");
+    const excel = d("excel"); excel.onchange = e=> handleExcel(e.target.files?.[0]||null);
+    d("q").oninput = e=>{ S.q=e.target.value; S.page=0; recompute(); };
+    d("btn-clear-all").onclick = ()=>{ for(const k in S.filters) S.filters[k]=new Set(); persistFilters(); recompute(); };
+    const tbtn = document.getElementById("export-sel-pdf-nocode");
+    if(tbtn) tbtn.onclick = exportSelectionsPDF_NoCode;
+
+    // Pagination
+    d("prev").onclick = ()=>{ S.page=Math.max(0,S.page-1); recomputePage(); };
+    d("next").onclick = ()=>{ S.page=S.page+1; recomputePage(); };
+    d("psize").onchange = e=>{ S.size=Number(e.target.value); S.page=0; recomputePage(); };
+
+    // Selections actions
+    d("export-sel").onclick = ()=> dl(`selections_${(activeStudent()?.name||"student")}_${new Date().toISOString().slice(0,19)}.csv`, toCSV(S.selections));
+    d("export-sel-pdf").onclick = ()=> exportSelectionsPDF();
+    d("export-sel-xlsx").onclick = ()=>{
+      try{
+        const rows = (S.selections||[]);
+        if(!rows.length){ alert("در سبد انتخابی چیزی نیست."); return; }
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Selections");
+        const fname = `selections_${(activeStudent()?.name||"student")}_${new Date().toISOString().slice(0,19)}.xlsx`;
+        XLSX.writeFile(wb, fname);
+      }catch(e){ console.error(e); alert("خطا در ساخت Excel."); }
+    };
+
+    d("clear-sel").onclick = ()=>{ if(confirm("حذف همه انتخاب‌ها؟")){ S.selections=[]; persistSelections(); renderExplore(); } };
+    d("selDense").onchange = (e)=>{ Pref.selDense = !!e.target.checked; save(LS.pref, Pref); renderExplore(); };
+
+    // Delegated actions for selections
+    d("sel-list").addEventListener("click", (ev)=>{
+      const up = ev.target.closest(".sel-up"); if(up){ const i=Number(up.dataset.i); moveSel(i,i-1); return; }
+      const down = ev.target.closest(".sel-down"); if(down){ const i=Number(down.dataset.i); moveSel(i,i+1); return; }
+      const del = ev.target.closest(".sel-del"); if(del){ const i=Number(del.dataset.i); S.selections.splice(i,1); persistSelections(); renderExplore(); return; }
+    });
+
+    // Cards: add buttons (insert after visually last selected)
+    d("cards").addEventListener("click", (ev)=>{
+      const btn = ev.target.closest(".add-btn");
+      if(!btn) return;
+      if(btn.disabled) return;
+      const idx = Number(btn.dataset.idx);
+      const row = S.results[idx];
+      const key = JSON.stringify(row);
+      if(S.selections.some(r=> JSON.stringify(r)===key)) return;
+
+      // Determine insert position by DOM selected
+      let pos = S.selections.length;
+      try{
+        const list = document.getElementById("sel-list");
+        if(list){
+          const items = Array.from(list.querySelectorAll(".sel"));
+          const selectedEls = Array.from(list.querySelectorAll(".sel.selected"));
+          if(selectedEls.length){
+            const lastIdx = items.indexOf(selectedEls[selectedEls.length - 1]);
+            if(lastIdx >= 0) pos = lastIdx + 1;
+          }
+        }
+      }catch(e){}
+
+      S.selections.splice(pos, 0, row);
+      persistSelections();
+      if(window.refreshSelectionsPanel) window.refreshSelectionsPanel();
+      if(window.refreshCardsPanel) window.refreshCardsPanel();
+      // scroll into view
+      try{
+        const list = document.getElementById("sel-list");
+        const targetKey = JSON.stringify(row);
+        const el = list && Array.from(list.querySelectorAll(".sel")).find(e => e.getAttribute("data-key")===targetKey);
+        if(el && list){
+          const r = el.getBoundingClientRect();
+          const lr = list.getBoundingClientRect();
+          if(r.top < lr.top || r.bottom > lr.bottom){ list.scrollTop = el.offsetTop - 40; }
+        }
+      }catch(e){}
+    });
+// Cards: double-click anywhere on card = same as clicking "+"
+d("cards").addEventListener("dblclick", (ev)=>{
+  const card = ev.target.closest(".card");
+  if(!card) return;
+  const addBtn = card.querySelector(".add-btn");
+  if(addBtn && !addBtn.disabled) {
+    addBtn.click();
+  }
+});
+
+
+    // Facet panel behavior
+    const panel = d("facet-panel");
+    panel.addEventListener("click", (ev)=>{
+      const sum = ev.target.closest("summary");
+      if(sum){
+        ev.preventDefault();
+        const dt = sum.parentElement;
+        const col = dt.dataset.col;
+        S.openFacet = (S.openFacet===col) ? null : col;
+        renderExplore(); return;
+      }
+      const btn = ev.target.closest("[data-action]");
+      if(btn){
+        const col = btn.getAttribute("data-col");
+        if(btn.dataset.action==="all"){
+          const values = (S.facetOptions[col]||[]).map(o=>o.value);
+          S.filters[col] = new Set(values);
+        }else if(btn.dataset.action==="clear"){
+          S.filters[col] = new Set();
+        }
+        S.page=0; persistFilters(); recompute(); return;
+      }
+      const opt = ev.target.closest(".facet-opt");
+      if(opt){
+        const col = opt.dataset.col; const val = opt.dataset.val;
+        const set = S.filters[col] || (S.filters[col]=new Set());
+        if(set.has(val)) set.delete(val); else set.add(val);
+        S.page=0; persistFilters(); recompute(); return;
+      }
+    });
+    panel.addEventListener("input", (ev)=>{
+      const el = ev.target.closest(".facet-search");
+      if(!el) return;
+      const col = el.dataset.col;
+      S.facetSearch[col] = el.value;
+      renderExplore();
+    });
+    document.querySelectorAll("details.facet").forEach(dt => { dt.open = (S.openFacet === dt.dataset.col); });
+
+    // expose refresh helpers
+    window.refreshSelectionsPanel = function(){
+      try{
+        const container = d("sel-list");
+        if(container){
+          container.innerHTML = renderSelections();
+        }
+      }catch(e){ console.error("refreshSelectionsPanel error", e); }
+    };
+    window.refreshCardsPanel = function(){
+      try{
+        const cards = document.getElementById("cards");
+        if(cards){
+          cards.innerHTML = cardsHTML();
+        }
+      }catch(e){ console.error("refreshCardsPanel error", e); }
+    };
+
+    // Bind DnD + multi-select
+    bootDnD();
+  }
+
+  function renderSelections(){
+    if(!S.selections.length) return `<div class="muted" style="font-size:12px;">هنوز چیزی اضافه نکرده‌ای.</div>`;
+    return S.selections.map((row, i)=>{
+      const dense = Pref.selDense ? "compact" : "";
+      const title = summaryTitle(row);
+      const chips = buildSelChips(row);
+      const _key = JSON.stringify(row);
+      return `<div class="sel ${dense}" data-key="${escAttr(_key)}">
+        <div class="top">
+          <div class="row" style="min-width:0; flex:1;">
+            <div class="idx">${i+1}</div>
+            <div class="name" title="${escAttr(title)}">${esc(title)}</div>
+          </div>
+          <div class="act">
+            <button class="btn sel-up" data-i="${i}">▲</button>
+            <button class="btn sel-down" data-i="${i}">▼</button>
+            <button class="btn danger sel-del" data-i="${i}">حذف</button>
+          </div>
+        </div>
+        <div class="chips">${chips}</div>
+      </div>`;
+    }).join("");
+  }
+
+  function buildSelChips(row){
+    const keyPrefs = ["دانشگاه","استان","دوره","نوع دوره","جنسیت","نوبت"];
+    const chips = [];
+    if (Pref.selDense) {
+      for(const p of keyPrefs){
+        if(row[p]) chips.push(`<span class="chip" title="${escAttr(p+': '+row[p])}">${esc(row[p])}</span>`);
+        if(chips.length>=5) break;
+      }
+      if(chips.length<5){
+        const used = new Set(keyPrefs.filter(p=>row[p]));
+        for(const c of Object.keys(row)){
+          if(used.has(c)) continue;
+          const v=row[c];
+          if(v && String(v).trim()){
+            chips.push(`<span class="chip" title="${escAttr(c+': '+v)}">${esc(v)}</span>`);
+            if(chips.length>=5) break;
+          }
+        }
+      }
+      return chips.join("");
+    } else {
+      const cols = Object.keys(row);
+      for(const c of cols){
+        const v = row[c];
+        if(v==null || String(v).trim()==="") continue;
+        chips.push(`<span class="chip" title="${escAttr(c+': '+v)}"><b>${esc(c)}:</b> ${esc(v)}</span>`);
+      }
+      return chips.join("");
+    }
+  }
+
+  function facetPanel(){
+    if(!S.columns.length) return `<div class="muted" style="font-size:12px;">برای دیدن فیلترها ابتدا Excel را بارگذاری کنید.</div>`;
+    return S.columns.map(col=>`
+      <details class="facet" data-col="${escAttr(col)}">
+        <summary>
+          <span>${esc(col)}</span>
+          <span class="badge">${(S.facetOptions[col]||[]).length}</span>
+        </summary>
+        <div class="facet-body">
+          <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+            <button class="btn" data-action="all" data-col="${escAttr(col)}">همه</button>
+            <input class="input facet-search" data-col="${escAttr(col)}" placeholder="جست‌وجو در این ستون" value="${escAttr(S.facetSearch[col]||"")}" style="max-width:60%;">
+            <button class="btn" data-action="clear" data-col="${escAttr(col)}">حذف</button>
+          </div>
+          <div class="options">
+            ${(S.facetOptions[col]||[]).filter(o=>{
+              const q=(S.facetSearch[col]||"").trim().toLowerCase();
+              return !q || String(o.value||"").toLowerCase().includes(q);
+            }).map(o=>`
+              <div class="option facet-opt ${(S.filters[col]||new Set()).has(o.value)? "selected":""}" data-col="${escAttr(col)}" data-val="${escAttr(o.value)}" title="${escAttr(o.value)}">
+                <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:16rem;">${esc(o.value)}</div>
+                <span class="badge">${o.count}</span>
+              </div>
+            `).join("") || `<div class="muted" style="font-size:12px;">موردی نیست</div>`}
+          </div>
+        </div>
+      </details>
+    `).join("");
+  }
+
+  function cardsHTML(){
+    if(!S.results.length) return `<div class="muted" style="padding:6px;">نتیجه‌ای نیست</div>`;
+    const selSet = new Set((S.selections||[]).map(r => JSON.stringify(r)));
+    return S.results.map((row, idx)=>{
+      const title = summaryTitle(row);
+      const chips = S.columns.map(c=>{
+        const v = row[c];
+        if(v==null || String(v).trim()==="") return "";
+        return `<span class="chip" title="${escAttr(c+': '+v)}"><b>${esc(c)}:</b> ${esc(v)}</span>`;
+      }).join("");
+      const inSel = selSet.has(JSON.stringify(row));
+      return `<div class="card ${inSel? "in-sel": ""}">
+        <div class="line1">
+          <div class="title" title="${escAttr(title)}">${esc(title)}</div>
+          <button class="add-btn" data-idx="${idx}" ${inSel? "disabled": ""}>${inSel? "✓": "+"}</button>
+        </div>
+        <div class="line2">${chips}</div>
+      </div>`;
+    }).join("");
+  }
+
+  function summaryTitle(row){
+    const prefs = ["نام رشته/رشته","نام رشته","رشته","نام رشته/گرایش","گرایش","کد رشته"];
+    for(const p of prefs){ if(row[p]) return row[p]; }
+    for(const c of Object.keys(row)){ if(row[c]) return row[c]; }
+    return "(بدون عنوان)";
+  }
+
+  function handleExcel(file){
+    if(!file) return;
+    S.loading=true; renderExplore();
+    const fr=new FileReader();
+    fr.onload = ()=>{
+      try {
+        const data = new Uint8Array(fr.result);
+        const wb = XLSX.read(data, {type:"array"});
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(ws, {defval:""});
+        S.data = json; S.columns = Object.keys(json[0]||{});
+        S.facetSearch = {}; S.filters = {}; S.facetOptions = {};
+        S.columns.forEach(c=>{ S.facetSearch[c]=""; S.filters[c]=new Set(); S.facetOptions[c]=[]; });
+        S.page = 0; recompute();
+      } catch(e){ console.error(e); alert("خطا در خواندن فایل."); }
+      finally { S.loading=false; renderExplore(); }
+    };
+    fr.readAsArrayBuffer(file);
+  }
+
+  function fullFiltered(){
+    const q = (S.q||"").trim().toLowerCase();
+    return (S.data||[]).filter(row=>{
+      for(const [col,set] of Object.entries(S.filters)){
+        if(set && set.size){
+          const v=(row[col]??"").toString();
+          if(!set.has(v)) return false;
+        }
+      }
+      if(q){
+        const hay = S.columns.map(c=>(row[c]??"").toString().toLowerCase()).join(" ");
+        if(!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function recompute(){
+    const filtered = fullFiltered();
+    S.total = filtered.length;
+    if(S.page*S.size >= S.total) S.page = 0;
+    S.results = filtered.slice(S.page*S.size, S.page*S.size + S.size);
+
+    const baseFor = skip => (S.data||[]).filter(row=>{
+      const q = (S.q||"").trim().toLowerCase();
+      for(const [col,set] of Object.entries(S.filters)){
+        if(col===skip) continue;
+        if(set && set.size){
+          const v=(row[col]??"").toString();
+          if(!set.has(v)) return false;
+        }
+      }
+      if(q){
+        const hay = S.columns.map(c=>(row[c]??"").toString().toLowerCase()).join(" ");
+        if(!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const facets = {};
+    for(const col of S.columns){
+      const counts = new Map();
+      for(const row of baseFor(col)){
+        const v=(row[col]??"").toString();
+        counts.set(v,(counts.get(v)||0)+1);
+      }
+      const arr = Array.from(counts.entries()).map(([value,count])=>({value,count}));
+      arr.sort((a,b)=> (b.count-a.count) || coll.compare(String(a.value), String(b.value)));
+      facets[col]=arr;
+    }
+    S.facetOptions = facets;
+    if(S.openFacet && !S.columns.includes(S.openFacet)) S.openFacet = null;
+    renderExplore();
+  }
+
+  function recomputePage(){
+    const filtered = fullFiltered();
+    S.total = filtered.length;
+    S.results = filtered.slice(S.page*S.size, S.page*S.size + S.size);
+    renderExplore();
+  }
+
+  function persistFilters(){ const id=S.activeId; if(!id) return; const obj={}; for(const k in S.filters) obj[k]=Array.from(S.filters[k]||[]); save(LS.filters(id), obj); }
+  function persistSelections(){ const id=S.activeId; if(!id) return; save(LS.selections(id), S.selections); }
+
+  function moveSel(a,b){ if(b<0||b>=S.selections.length) return; const x=S.selections; const [it]=x.splice(a,1); x.splice(b,0,it); persistSelections(); renderExplore(); }
+  function activeStudent(){ return S.students.find(s=>s.id===S.activeId)||null; }
+
+  // --- PDF Export (improved) for selections ---
+  
+  
+  // --- PDF Export (elegant) for selections ---
+  
+  function exportSelectionsPDF(){
+    try{
+      const rows = (S.selections||[]);
+      if(!rows.length){ alert("در سبد انتخابی چیزی نیست."); return; }
+
+      // Fixed set of columns
+      const cols = ["کد رشته","نام رشته/گرایش","دانشگاه","دوره","توضیحات"];
+
+      const studentName = (activeStudent()?.name || "دانش‌آموز");
+      const win = window.open("", "_blank");
+      const title = `انتخاب رشته — سبد انتخاب‌ها (${studentName})`;
+      const escHTML = s => (s??"").toString().replace(/&/g,"&amp;").replace(/</g,"&lt;");
+
+      let head = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+        <title>${title}</title>
+        <style>
+          @page { size: A4 portrait; margin: 13mm; }
+          :root {
+            --ink:#0f172a; --muted:#6b7280; --line:#e5e7eb;
+            --head-bg:#111827; --head-fg:#ffffff; --zebra:#fbfbfd; --pill-bg:#11182712;
+          }
+          html, body { direction: rtl; }
+          body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Vazirmatn", Arial, sans-serif; color:var(--ink); }
+          .headwrap { display:flex; align-items:flex-end; justify-content:space-between; margin-bottom: 12px; }
+          .brand { font-size: 12px; color: var(--muted); }
+          .title { font-size: 22px; font-weight:800; text-align:center; flex:1; }
+          table { width:100%; border-collapse: separate; border-spacing:0; font-size: 13px; table-layout: fixed; }
+          thead { display: table-header-group; }
+          tr { page-break-inside: avoid; }
+          th, td { border:1px solid var(--line); padding:8px 10px; vertical-align: top; word-wrap: break-word; line-height:1.55; }
+          th { background:var(--head-bg); color:var(--head-fg); font-weight:800; border-color:#0b1220; }
+          thead tr:first-child th:first-child { border-top-right-radius:10px; }
+          thead tr:first-child th:last-child  { border-top-left-radius:10px; }
+          tbody tr:nth-child(even) td { background: var(--zebra); }
+          .rank { font-weight:800; text-align:center; white-space:nowrap; }
+          .pill { display:inline-block; min-width:26px; padding:3px 9px; border-radius:999px; background:var(--pill-bg); }
+          .footer { position: fixed; bottom: 8mm; left: 0; right: 0; text-align: center; color:var(--muted); font-size: 10px; }
+        </style>
+      </head><body>`;
+
+      let header = `<div class="headwrap">
+          <div class="brand">دکتر شاملو</div>
+          <div class="title">${title}</div>
+          <div class="brand">PDF</div>
+        </div>`;
+
+      let table = "<table><thead><tr>";
+      table += "<th>#</th>" + cols.map(c=> `<th>${escHTML(c)}</th>`).join("");
+      table += "</tr></thead><tbody>";
+      for(let i=0;i<rows.length;i++){
+        const r = rows[i];
+        table += "<tr>";
+        table += `<td class="rank"><span class="pill">${(i+1).toLocaleString("fa-IR")}</span></td>`;
+        for(const c of cols){
+          const v = escHTML(r[c]);
+          table += `<td>${v}</td>`;
+        }
+        table += "</tr>";
+      }
+      table += "</tbody></table>";
+
+      const footer = `<div class="footer">سبد انتخاب‌ها — ${studentName}</div>`;
+      const htmlDoc = head + header + table + footer + "</body></html>";
+      win.document.open(); win.document.write(htmlDoc); win.document.close();
+      win.focus(); setTimeout(()=>{ win.print(); }, 250);
+    }catch(e){
+      console.error(e); alert("خطا در ساخت PDF.");
+    }
+  }
+
+  // --- PDF Export (no-code) button handler ---
+  function exportSelectionsPDF_NoCode(){
+  try{
+    const rows = (S.selections||[]);
+    if(!rows.length){ alert("در سبد انتخابی چیزی نیست."); return; }
+
+    // Same columns/order as the normal PDF, but "کد رشته" cells are masked with "—"
+    const cols = ["کد رشته","نام رشته/گرایش","دانشگاه","دوره","توضیحات"];
+
+    const studentName = (activeStudent()?.name || "دانش‌آموز");
+    const win = window.open("", "_blank");
+    const title = `انتخاب رشته — سبد انتخاب‌ها (بدون کد رشته) — ${studentName}`;
+    const escHTML = s => (s??"").toString().replace(/&/g,"&amp;").replace(/</g,"&lt;");
+
+    let head = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+      <title>${title}</title>
+      <style>
+        @page { size: A4 portrait; margin: 13mm; }
+        :root {
+          --ink:#0f172a; --muted:#6b7280; --line:#e5e7eb;
+          --head-bg:#111827; --head-fg:#ffffff; --zebra:#fbfbfd; --pill-bg:#11182712;
+        }
+        html, body { direction: rtl; }
+        body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Vazirmatn", Arial, sans-serif; color:var(--ink); }
+        .headwrap { display:flex; align-items:flex-end; justify-content:space-between; margin-bottom: 12px; }
+        .brand { font-size: 12px; color: var(--muted); }
+        .title { font-size: 22px; font-weight:800; text-align:center; flex:1; }
+        table { width:100%; border-collapse: separate; border-spacing:0; font-size: 13px; table-layout: fixed; }
+        thead { display: table-header-group; }
+        tr { page-break-inside: avoid; }
+        th, td { border:1px solid var(--line); padding:8px 10px; vertical-align: top; word-wrap: break-word; line-height:1.55; }
+        th { background:var(--head-bg); color:var(--head-fg); font-weight:800; border-color:#0b1220; }
+        thead tr:first-child th:first-child { border-top-right-radius:10px; }
+        thead tr:first-child th:last-child  { border-top-left-radius:10px; }
+        tbody tr:nth-child(even) td { background: var(--zebra); }
+        .rank { font-weight:800; text-align:center; white-space:nowrap; }
+        .pill { display:inline-block; min-width:26px; padding:3px 9px; border-radius:999px; background:var(--pill-bg); }
+        .footer { position: fixed; bottom: 8mm; left: 0; right: 0; text-align: center; color:var(--muted); font-size: 10px; }
+      </style>
+    </head><body>`;
+
+    let header = `<div class="headwrap">
+        <div class="brand">دکتر شاملو</div>
+        <div class="title">${title}</div>
+        <div class="brand">PDF</div>
+      </div>`;
+
+    let table = "<table><thead><tr>";
+    table += "<th>#</th>" + cols.map(c=> `<th>${escHTML(c)}</th>`).join("");
+    table += "</tr></thead><tbody>";
+    for(let i=0;i<rows.length;i++){
+      const r = rows[i];
+      table += "<tr>";
+      table += `<td class="rank"><span class="pill">${(i+1).toLocaleString("fa-IR")}</span></td>`;
+      for(const c of cols){
+        let v = (c === "کد رشته") ? "—" : (r[c] ?? "");
+        v = escHTML(v);
+        table += `<td>${v}</td>`;
+      }
+      table += "</tr>";
+    }
+    table += "</tbody></table>";
+
+    const footer = `<div class="footer">سبد انتخاب‌ها — ${studentName}</div>`;
+    const htmlDoc = head + header + table + footer + "</body></html>";
+    win.document.open(); win.document.write(htmlDoc); win.document.close();
+    win.focus(); setTimeout(()=>{ win.print(); }, 250);
+  }catch(e){
+    console.error(e); alert("خطا در ساخت PDF.");
+  }
+}
+
+// --- DnD (multi-select) with auto-scroll ---
+  function bootDnD(){
+    const list = document.getElementById("sel-list");
+    if(!list) return;
+
+    // selection clicks
+    if(list.getAttribute("data-sel-bound")!=="1"){
+      list.setAttribute("data-sel-bound","1");
+      list.addEventListener("click", (e)=>{
+        const el = e.target.closest(".sel");
+        if(!el || !list.contains(el)) return;
+        if(e.shiftKey){ selectRange(el); }
+        else if(e.metaKey || e.ctrlKey){ toggleSelect(el); }
+        else { selectOnly(el); }
+      });
+    }
+    applySelectionClass();
+
+    // DnD bind
+    if(list.getAttribute("data-dnd-bound")!=="1"){
+      list.setAttribute("data-dnd-bound","1");
+      let dragging=false, lastY=0, timer=null;
+
+      function startAutoScroll(){
+        stopAutoScroll();
+        timer = setInterval(()=>{
+          if(!dragging) return;
+          const rect = list.getBoundingClientRect();
+          const threshold = 32, speedMax = 18;
+          const y = lastY; let dy=0;
+          if(y < rect.top + threshold){ dy = -Math.min(speedMax, (rect.top + threshold - y)/2); }
+          else if(y > rect.bottom - threshold){ dy = Math.min(speedMax, (y - (rect.bottom - threshold))/2); }
+          if(dy) list.scrollTop += dy;
+        },16);
+      }
+      function stopAutoScroll(){ if(timer){ clearInterval(timer); timer=null; } }
+
+      function onPointerDown(e){
+        const item = e.target.closest(".sel");
+        if(!item || !list.contains(item)) return;
+        const k = item.getAttribute("data-key");
+        const set = new Set(window._selSelectedKeys||[]);
+        if(!(e.metaKey||e.ctrlKey||e.shiftKey) && !set.has(k)){ selectOnly(item); }
+        dragging = true;
+        getItems().forEach(el=>{
+          const kk = el.getAttribute("data-key");
+          if((window._selSelectedKeys||[]).includes(kk)) el.classList.add("dragging");
+        });
+        document.addEventListener("pointermove", onPointerMove);
+        document.addEventListener("pointerup", onPointerUp);
+        document.addEventListener("touchmove", onTouchMove, {passive:false});
+        document.addEventListener("touchend", onTouchEnd);
+        startAutoScroll();
+        e.preventDefault();
+      }
+      function onPointerMove(e){ if(!dragging) return; lastY=e.clientY; reorderAtY(lastY); }
+      function onTouchMove(e){ if(!dragging) return; lastY=e.touches[0].clientY; reorderAtY(lastY); e.preventDefault(); }
+      function onPointerUp(){
+        if(!dragging) return;
+        dragging=false;
+        getItems().forEach(el=> el.classList.remove("dragging"));
+        document.removeEventListener("pointermove", onPointerMove);
+        document.removeEventListener("pointerup", onPointerUp);
+        document.removeEventListener("touchmove", onTouchMove);
+        document.removeEventListener("touchend", onTouchEnd);
+        stopAutoScroll();
+        finalizeOrder();
+      }
+      function onTouchEnd(){ onPointerUp(); }
+
+      list.addEventListener("pointerdown", onPointerDown);
+      list.addEventListener("touchstart", (e)=>{ onPointerDown(e.touches[0] || e); }, {passive:false});
+    }
+  }
+
+  function getItems(){ const list=d("sel-list"); return list? Array.from(list.querySelectorAll(".sel")): []; }
+  function applySelectionClass(){
+    const keys = new Set(window._selSelectedKeys||[]);
+    getItems().forEach(el=>{
+      const k = el.getAttribute("data-key");
+      if(keys.has(k)) el.classList.add("selected"); else el.classList.remove("selected");
+    });
+  }
+  function selectOnly(el){ const k = el.getAttribute("data-key"); window._selSelectedKeys=[k]; applySelectionClass(); }
+  function toggleSelect(el){
+    const k = el.getAttribute("data-key");
+    const set = new Set(window._selSelectedKeys||[]);
+    if(set.has(k)) set.delete(k); else set.add(k);
+    window._selSelectedKeys = Array.from(set);
+    applySelectionClass();
+  }
+  function selectRange(toEl){
+    const items = getItems();
+    if(!items.length) return;
+    const keys = window._selSelectedKeys||[];
+    let anchorIndex = 0;
+    for(let i=items.length-1;i>=0;i--){
+      const k = items[i].getAttribute("data-key");
+      if(keys.includes(k)){ anchorIndex = i; break; }
+    }
+    const toIndex = items.indexOf(toEl);
+    const [a,b] = anchorIndex<=toIndex ? [anchorIndex, toIndex] : [toIndex, anchorIndex];
+    const sel = [];
+    for(let i=a;i<=b;i++){ sel.push(items[i].getAttribute("data-key")); }
+    window._selSelectedKeys = sel;
+    applySelectionClass();
+  }
+  function finalizeOrder(){
+    try{
+      const items = getItems();
+      const keys = items.map(el=> el.getAttribute("data-key"));
+      const map = new Map((S.selections||[]).map(r=> [JSON.stringify(r), r]));
+      const next = [];
+      for(const k of keys){
+        const row = map.get(k);
+        if(row) next.push(row);
+      }
+      if(next.length === (S.selections||[]).length){
+        S.selections = next;
+        const id = S.activeId; if(id){ localStorage.setItem("ms:selections:"+id, JSON.stringify(S.selections)); }
+        if(window.refreshSelectionsPanel) window.refreshSelectionsPanel();
+        applySelectionClass();
+      }
+    }catch(err){ console.error("Finalize DnD error:", err); }
+  }
+
+})();</script>
+
+<script>
+// === Keyboard Up/Down to reorder selection cards (left column) ===
+(function () {
+  // Guard to avoid double-binding
+  if (window.__ms_keys_bound) return;
+  window.__ms_keys_bound = true;
+
+  function isTypingTarget(el) {
+    if (!el) return false;
+    const tag = el.tagName ? el.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select" || el.isContentEditable) return true;
+    return false;
+  }
+
+  function getActiveCard() {
+    // try multiple markers for selected/active card
+    return document.querySelector(".sel.active-card, .sel.selected, .sel.is-focused, .sel.focused");
+  }
+
+  function markActive(card) {
+    if (!card) return;
+    document.querySelectorAll(".sel.active-card").forEach(el => el.classList.remove("active-card"));
+    card.classList.add("active-card");
+    // ensure visible
+    card.scrollIntoView({block: "nearest"});
+  }
+
+  function clickBtn(card, cls) {
+    const btn = card && card.querySelector(cls);
+    if (!btn) return false;
+    // capture unique key to re-select after DOM change
+    const k = card.getAttribute("data-key");
+    btn.click();
+    // pick the same card after move
+    setTimeout(() => {
+      const selector = k ? '.sel[data-key="'+k+'"]' : null;
+      const moved = selector ? document.querySelector(selector) : null;
+      markActive(moved || card);
+    }, 0);
+    return true;
+  }
+
+  window.addEventListener("keydown", function (e) {
+    // Only ArrowUp/ArrowDown, ignore when typing, and ensure we have an active card
+    const key = e.key;
+    if (key !== "ArrowUp" && key !== "ArrowDown") return;
+
+    if (isTypingTarget(document.activeElement)) return;
+
+    // prevent page/column scrolling
+    e.preventDefault();
+    e.stopPropagation();
+
+    let card = getActiveCard();
+    if (!card) return;
+
+    if (key === "ArrowUp") {
+      clickBtn(card, ".sel-up");
+    } else if (key === "ArrowDown") {
+      clickBtn(card, ".sel-down");
+    }
+  }, {capture: true});
+})();
+</script>
+</body>
+</html>
